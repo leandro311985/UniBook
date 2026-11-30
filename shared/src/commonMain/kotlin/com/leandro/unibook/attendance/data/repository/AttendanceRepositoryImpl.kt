@@ -10,7 +10,6 @@ import com.leandro.unibook.attendance.domain.model.AttendanceItem
 import com.leandro.unibook.attendance.domain.model.AttendanceParams
 import com.leandro.unibook.attendance.domain.model.AttendanceResult
 import com.leandro.unibook.attendance.domain.repository.AttendanceRepository
-import com.leandro.unibook.attendance.presentation.ui.decodePhotoBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -179,16 +178,7 @@ class AttendanceRepositoryImpl(
                     when (item.pendingOperation) {
                         PendingOperation.CREATE -> {
                             val dto = item.toRequestDto()
-                            val photoBytes = decodePhotoBytes(item.fotoBase64)
-
-                            val created = if (photoBytes != null && photoBytes.isNotEmpty()) {
-                                apiService.createMultipart(
-                                    request = dto,
-                                    fotoBytes = photoBytes
-                                )
-                            } else {
-                                apiService.create(request = dto)
-                            }
+                            val created = apiService.create(request = dto)
 
                             if (!created?.id.isNullOrBlank()) {
                                 localDataSource.replaceLocalIdWithRemoteId(item.id, created.id)
@@ -199,14 +189,9 @@ class AttendanceRepositoryImpl(
                         }
                         PendingOperation.UPDATE -> {
                             val dto = item.toRequestDto()
-                            val photoBytes = decodePhotoBytes(item.fotoBase64)
 
                             if (item.id.startsWith("local_")) {
-                                val created = if (photoBytes != null && photoBytes.isNotEmpty()) {
-                                    apiService.createMultipart(request = dto, fotoBytes = photoBytes)
-                                } else {
-                                    apiService.create(request = dto)
-                                }
+                                val created = apiService.create(request = dto)
 
                                 if (!created?.id.isNullOrBlank()) {
                                     localDataSource.replaceLocalIdWithRemoteId(item.id, created.id)
@@ -215,11 +200,7 @@ class AttendanceRepositoryImpl(
                                     println("Sincronização de criação (update local) falhou para ${item.id}. Mantendo como pendente.")
                                 }
                             } else {
-                                if (photoBytes != null && photoBytes.isNotEmpty()) {
-                                    apiService.updateMultipart(id = item.id, request = dto, fotoBytes = photoBytes)
-                                } else {
-                                    apiService.update(id = item.id, request = dto)
-                                }
+                                apiService.update(id = item.id, request = dto)
                                 localDataSource.markAsSynced(item.id, item)
                                 syncedCount++
                             }
@@ -272,20 +253,21 @@ class AttendanceRepositoryImpl(
         dataAtendimento = dataAtendimento,
         vistoDoPastor = vistoDoPastor,
         fotoBase64 = fotoBase64,
-        nomeDoGrupo = nomeDoGrupo
+        nomeDoGrupo = nomeDoGrupo,
+        isSynced = (syncStatus == SyncStatus.SYNCED)
     )
 
     private fun AttendanceParams.toRequestDto() = AttendanceRequestDto(
         nome = nome.trim(),
         endereco = endereco.trim().ifEmpty { null },
         bairro = bairro.trim().ifEmpty { null },
-        telefone = telefone.trim(),
+        telefone = telefone.trim().ifEmpty { null },
         email = email.trim().ifEmpty { null },
         situacaoNaIgreja = situacaoNaIgreja.map { it.name },
-        maiorProblema = maiorProblema.trim(),
+        maiorProblema = maiorProblema.trim().ifEmpty { null },
         cultosAFrequentar = cultosAFrequentar.trim().ifEmpty { null },
         responsavelAcompanhamento = responsavelAcompanhamento.trim().ifEmpty { null },
-        dataAtendimento = dataAtendimento,
+        dataAtendimento = dataAtendimento.ifEmpty { null },
         vistoDoPastor = vistoDoPastor.ifEmpty { "Pendente" },
         fotoBase64 = fotoBase64.ifEmpty { null },
         foto = null,
@@ -296,13 +278,13 @@ class AttendanceRepositoryImpl(
         nome = nome,
         endereco = endereco.ifEmpty { null },
         bairro = bairro.ifEmpty { null },
-        telefone = telefone,
+        telefone = telefone.ifEmpty { null },
         email = email.ifEmpty { null },
         situacaoNaIgreja = situacaoNaIgreja,
-        maiorProblema = maiorProblema,
+        maiorProblema = maiorProblema.ifEmpty { null },
         cultosAFrequentar = cultosAFrequentar.ifEmpty { null },
         responsavelAcompanhamento = responsavelAcompanhamento.ifEmpty { null },
-        dataAtendimento = dataAtendimento,
+        dataAtendimento = dataAtendimento.ifEmpty { null },
         vistoDoPastor = vistoDoPastor,
         fotoBase64 = fotoBase64.ifEmpty { null },
         foto = null,

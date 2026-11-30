@@ -6,19 +6,16 @@ import com.leandro.unibook.attendance.data.remote.dto.ReminderResponseDto
 import com.leandro.unibook.core.device.DeviceIdProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.request.forms.formData
-import io.ktor.client.request.forms.submitFormWithBinaryData
+import io.ktor.client.plugins.ResponseException
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
-import io.ktor.client.request.delete
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
-import io.ktor.http.Headers
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
+import kotlinx.serialization.json.Json
 
 class AttendanceApiService(
     private val client: HttpClient,
@@ -31,103 +28,30 @@ class AttendanceApiService(
             ?: "123e4567-e89b-12d3-a456-426614174000"
     }
 
-    suspend fun createMultipart(
-        request: AttendanceRequestDto,
-        fotoBytes: ByteArray? = null,
-        deviceId: String? = null
-    ): AttendanceResponseDto? {
-        val activeDeviceId = resolveDeviceId(deviceId)
-        return try {
-            val response = client.submitFormWithBinaryData(
-                url = "$baseUrl/api/atendimentos",
-                formData = formData {
-                    append("nome", request.nome)
-                    request.endereco?.let { append("endereco", it) }
-                    request.bairro?.let { append("bairro", it) }
-                    append("telefone", request.telefone)
-                    request.email?.let { append("email", it) }
-                    request.situacaoNaIgreja.forEach { append("situacaoNaIgreja", it) }
-                    append("maiorProblema", request.maiorProblema)
-                    request.cultosAFrequentar?.let { append("cultosAFrequentar", it) }
-                    request.responsavelAcompanhamento?.let { append("responsavelAcompanhamento", it) }
-                    append("dataAtendimento", request.dataAtendimento)
-                    request.vistoDoPastor?.let { append("vistoDoPastor", it) }
-                    request.nomeDoGrupo?.let { append("nomeDoGrupo", it) }
-
-                    if (fotoBytes != null && fotoBytes.isNotEmpty()) {
-                        append("foto", fotoBytes, Headers.build {
-                            append(HttpHeaders.ContentType, "image/jpeg")
-                            append(HttpHeaders.ContentDisposition, "filename=\"foto.jpg\"")
-                        })
-                    } else {
-                        request.fotoBase64?.let {
-                            append("fotoBase64", it)
-                        }
-                    }
-                }
-            ) {
-                header("X-Device-Id", activeDeviceId)
-            }
-            response.body<AttendanceResponseDto>()
-        } catch (_: Exception) {
-            null
-        }
-    }
-
     suspend fun create(
         request: AttendanceRequestDto,
         deviceId: String? = null
     ): AttendanceResponseDto? {
         val activeDeviceId = resolveDeviceId(deviceId)
-        return try {
+        try {
+            val payloadJson = Json.encodeToString(request)
+            println("📤 [AttendanceApiService] POST $baseUrl/api/atendimentos | Device-Id: $activeDeviceId | Payload: $payloadJson")
+
             val response = client.post("$baseUrl/api/atendimentos") {
                 contentType(ContentType.Application.Json)
                 header("X-Device-Id", activeDeviceId)
                 setBody(request)
             }
-            response.body<AttendanceResponseDto>()
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    suspend fun updateMultipart(
-        id: String,
-        request: AttendanceRequestDto,
-        fotoBytes: ByteArray? = null,
-        deviceId: String? = null
-    ) {
-        val activeDeviceId = resolveDeviceId(deviceId)
-        client.submitFormWithBinaryData(
-            url = "$baseUrl/api/atendimentos/$id",
-            formData = formData {
-                append("nome", request.nome)
-                request.endereco?.let { append("endereco", it) }
-                request.bairro?.let { append("bairro", it) }
-                append("telefone", request.telefone)
-                request.email?.let { append("email", it) }
-                request.situacaoNaIgreja.forEach { append("situacaoNaIgreja", it) }
-                append("maiorProblema", request.maiorProblema)
-                request.cultosAFrequentar?.let { append("cultosAFrequentar", it) }
-                request.responsavelAcompanhamento?.let { append("responsavelAcompanhamento", it) }
-                append("dataAtendimento", request.dataAtendimento)
-                request.vistoDoPastor?.let { append("vistoDoPastor", it) }
-                request.nomeDoGrupo?.let { append("nomeDoGrupo", it) }
-
-                if (fotoBytes != null && fotoBytes.isNotEmpty()) {
-                    append("foto", fotoBytes, Headers.build {
-                        append(HttpHeaders.ContentType, "image/jpeg")
-                        append(HttpHeaders.ContentDisposition, "filename=\"foto.jpg\"")
-                    })
-                } else {
-                    request.fotoBase64?.let {
-                        append("fotoBase64", it)
-                    }
-                }
-            }
-        ) {
-            method = HttpMethod.Put
-            header("X-Device-Id", activeDeviceId)
+            val responseBody = response.body<AttendanceResponseDto>()
+            println("📥 [AttendanceApiService] POST Success | Response ID: ${responseBody.id}")
+            return responseBody
+        } catch (e: ResponseException) {
+            val errorBody = try { e.response.body<String>() } catch (_: Exception) { "" }
+            println("❌ AttendanceApiService.create 4xx/5xx error: status=${e.response.status}, body=$errorBody")
+            throw e
+        } catch (e: Exception) {
+            println("❌ AttendanceApiService.create error: ${e.message}")
+            throw e
         }
     }
 
@@ -137,10 +61,23 @@ class AttendanceApiService(
         deviceId: String? = null
     ) {
         val activeDeviceId = resolveDeviceId(deviceId)
-        client.put("$baseUrl/api/atendimentos/$id") {
-            contentType(ContentType.Application.Json)
-            header("X-Device-Id", activeDeviceId)
-            setBody(request)
+        try {
+            val payloadJson = Json.encodeToString(request)
+            println("📤 [AttendanceApiService] PUT $baseUrl/api/atendimentos/$id | Device-Id: $activeDeviceId | Payload: $payloadJson")
+
+            client.put("$baseUrl/api/atendimentos/$id") {
+                contentType(ContentType.Application.Json)
+                header("X-Device-Id", activeDeviceId)
+                setBody(request)
+            }
+            println("📥 [AttendanceApiService] PUT Success for id: $id")
+        } catch (e: ResponseException) {
+            val errorBody = try { e.response.body<String>() } catch (_: Exception) { "" }
+            println("❌ AttendanceApiService.update 4xx/5xx error: status=${e.response.status}, body=$errorBody")
+            throw e
+        } catch (e: Exception) {
+            println("❌ AttendanceApiService.update error: ${e.message}")
+            throw e
         }
     }
 
@@ -149,6 +86,7 @@ class AttendanceApiService(
         deviceId: String? = null
     ) {
         val activeDeviceId = resolveDeviceId(deviceId)
+        println("🗑️ [AttendanceApiService] DELETE $baseUrl/api/atendimentos/$id")
         client.delete("$baseUrl/api/atendimentos/$id") {
             header("X-Device-Id", activeDeviceId)
         }
@@ -188,7 +126,8 @@ class AttendanceApiService(
                 header("X-Device-Id", resolveDeviceId(null))
             }
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            println("❌ AttendanceApiService.ping error: ${e.message}")
             false
         }
     }

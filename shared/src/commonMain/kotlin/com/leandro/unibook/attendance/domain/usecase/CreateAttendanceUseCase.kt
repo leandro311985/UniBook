@@ -11,12 +11,6 @@ class CreateAttendanceUseCase(
         if (params.nome.isBlank()) {
             return AttendanceResult.Error("Informe o nome.")
         }
-        if (params.telefone.isBlank()) {
-            return AttendanceResult.Error("Informe o telefone.")
-        }
-        if (!params.dataAtendimento.matches(Regex("""\d{4}-\d{2}-\d{2}"""))) {
-            return AttendanceResult.Error("Informe a data no formato DD/MM/AAAA.")
-        }
         return repository.create(params)
     }
 }
