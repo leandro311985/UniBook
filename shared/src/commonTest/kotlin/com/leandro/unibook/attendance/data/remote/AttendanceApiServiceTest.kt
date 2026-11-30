@@ -26,7 +26,7 @@ class AttendanceApiServiceTest {
             MockEngine { request ->
                 capturedRequest = request
                 respond(
-                    content = "",
+                    content = "{\"id\":\"1\"}",
                     status = HttpStatusCode.Created,
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 )
