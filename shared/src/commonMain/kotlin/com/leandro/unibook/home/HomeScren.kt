@@ -390,54 +390,65 @@ fun HomeScreenContent(
                         CategoryItem("Grupo", Icons.Default.GroupWork, Gold, "GRUPO")
                     )
 
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        categories.forEach { category ->
-                            val isSelected = category.situationFilter != null &&
-                                    selectedSituationFilter == category.situationFilter
-                            Card(
-                                onClick = {
-                                    val filter = category.situationFilter
-                                    if (filter == null) {
-                                        onAttendanceClick()
-                                    } else {
-                                        selectedSituationFilter =
-                                            if (isSelected) null else filter
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(96.dp),
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) category.color.copy(alpha = 0.1f) else Color.White
-                                ),
-                                elevation = CardDefaults.cardElevation(2.dp)
+                        categories.chunked(2).forEach { rowCategories ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        category.icon,
-                                        contentDescription = null,
-                                        tint = category.color,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        category.title,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextDark
-                                    )
+                                rowCategories.forEach { category ->
+                                    val isSelected = category.situationFilter != null &&
+                                            selectedSituationFilter == category.situationFilter
+                                    Card(
+                                        onClick = {
+                                            val filter = category.situationFilter
+                                            if (filter == null) {
+                                                onAttendanceClick()
+                                            } else {
+                                                selectedSituationFilter =
+                                                    if (isSelected) null else filter
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(86.dp),
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (isSelected) category.color.copy(alpha = 0.1f) else Color.White
+                                        ),
+                                        elevation = CardDefaults.cardElevation(2.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                category.icon,
+                                                contentDescription = null,
+                                                tint = category.color,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                category.title,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TextDark,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                if (rowCategories.size < 2) {
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -797,11 +808,20 @@ private fun AttendanceCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
-                Text(
-                    text = item.dataAtendimento.toAttendanceDisplayDate(),
-                    fontSize = 12.sp,
-                    color = TextMuted
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = item.dataAtendimento.toAttendanceDisplayDate(),
+                        fontSize = 12.sp,
+                        color = TextMuted
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = if (item.isSynced) Icons.Default.CloudDone else Icons.Default.CloudSync,
+                        contentDescription = if (item.isSynced) "Sincronizado" else "Sincronização pendente",
+                        tint = if (item.isSynced) Color(0xFF2E7D32) else Color(0xFFED6C02),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
