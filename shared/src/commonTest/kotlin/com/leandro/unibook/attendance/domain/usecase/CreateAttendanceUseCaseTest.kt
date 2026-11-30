@@ -35,22 +35,21 @@ class CreateAttendanceUseCaseTest {
     }
 
     @Test
-    fun blankPhoneIsRejectedWithoutCallingRepository() = runTest {
-        val result = useCase(validParams().copy(telefone = " "))
+    fun optionalPhoneIsAcceptedAndCallsRepository() = runTest {
+        val params = validParams().copy(telefone = "")
+        val result = useCase(params)
 
-        assertEquals(AttendanceResult.Error("Informe o telefone."), result)
-        assertNull(repository.receivedParams)
+        assertEquals(AttendanceResult.Success, result)
+        assertEquals(params, repository.receivedParams)
     }
 
     @Test
-    fun invalidDateFormatIsRejectedWithoutCallingRepository() = runTest {
-        val result = useCase(validParams().copy(dataAtendimento = "07/11/2026"))
+    fun optionalDateIsAcceptedAndCallsRepository() = runTest {
+        val params = validParams().copy(dataAtendimento = "")
+        val result = useCase(params)
 
-        assertEquals(
-            AttendanceResult.Error("Informe a data no formato DD/MM/AAAA."),
-            result
-        )
-        assertNull(repository.receivedParams)
+        assertEquals(AttendanceResult.Success, result)
+        assertEquals(params, repository.receivedParams)
     }
 
     private fun validParams() = AttendanceParams(
