@@ -16,6 +16,11 @@ import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.platform.LocalUriHandler
+import io.ktor.http.encodeURLParameter
+import org.koin.compose.koinInject
+import com.leandro.unibook.home.data.remote.UserApiService
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +66,7 @@ fun AttendanceDetailsScreen(
     onDelete: suspend (AttendanceItem) -> AttendanceResult = { AttendanceResult.Success },
     onDeleted: () -> Unit = {}
 ) {
+    val userApiService: UserApiService = koinInject()
     val initialIndex = remember(attendances, initialAttendance) {
         attendances.indexOfFirst { it.id == initialAttendance.id }.let { if (it >= 0) it else 0 }
     }
@@ -70,7 +76,80 @@ fun AttendanceDetailsScreen(
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
+    
+    var showShareApiDialog by remember { mutableStateOf(false) }
+    var destinationPhone by remember { mutableStateOf("") }
+    var shareLoading by remember { mutableStateOf(false) }
+    var shareError by remember { mutableStateOf<String?>(null) }
+    var shareSuccess by remember { mutableStateOf(false) }
+
     val scope = rememberCoroutineScope()
+
+    if (showShareApiDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!shareLoading) showShareApiDialog = false },
+            title = { Text("Compartilhar Contato via API") },
+            text = {
+                Column {
+                    Text("Informe o telefone do destinatário cadastrado no app:")
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = destinationPhone,
+                        onValueChange = { destinationPhone = it },
+                        placeholder = { Text("+55 (11) 99999-9999") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (shareError != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(shareError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                    if (shareSuccess) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("✅ Solicitação enviada com sucesso (PENDING)!", color = AppColors.Success, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = destinationPhone.isNotBlank() && !shareLoading,
+                    onClick = {
+                        scope.launch {
+                            shareLoading = true
+                            shareError = null
+                            try {
+                                userApiService.shareContacts(
+                                    telefoneDestino = destinationPhone,
+                                    atendimentoIds = listOf(currentAttendance.id)
+                                )
+                                shareSuccess = true
+                                shareLoading = false
+                            } catch (e: Exception) {
+                                shareError = when {
+                                    e.message?.contains("404") == true -> "Telefone destino não cadastrado no app (404)."
+                                    e.message?.contains("400") == true -> "Telefone inválido (400)."
+                                    e.message?.contains("409") == true -> "Conflito: número já em uso."
+                                    else -> "Erro ao compartilhar: ${e.message}"
+                                }
+                                shareLoading = false
+                            }
+                        }
+                    }
+                ) {
+                    if (shareLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Enviar")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showShareApiDialog = false }) {
+                    Text("Fechar")
+                }
+            }
+        )
+    }
 
     if (showDeleteConfirmation) {
         AlertDialog(
@@ -131,6 +210,30 @@ fun AttendanceDetailsScreen(
                     }
                 },
                 actions = {
+                    val uriHandler = LocalUriHandler.current
+                    IconButton(onClick = {
+                        val text = buildString {
+                            appendLine("📋 *FICHA DE ATENDIMENTO - UNIBOOK*")
+                            appendLine()
+                            appendLine("👤 *Nome:* ${currentAttendance.nome}")
+                            if (currentAttendance.telefone.isNotBlank()) appendLine("📞 *Telefone:* ${currentAttendance.telefone}")
+                            if (currentAttendance.endereco.isNotBlank()) appendLine("📍 *Endereço:* ${currentAttendance.endereco}")
+                            if (currentAttendance.bairro.isNotBlank()) appendLine("🏘️ *Bairro:* ${currentAttendance.bairro}")
+                            if (currentAttendance.email.isNotBlank()) appendLine("📧 *E-mail:* ${currentAttendance.email}")
+                            if (currentAttendance.situacaoNaIgreja.isNotEmpty()) appendLine("⛪ *Situação:* ${currentAttendance.situacaoNaIgreja.joinToString(", ")}")
+                            if (currentAttendance.nomeDoGrupo.isNotBlank()) appendLine("👥 *Grupo:* ${currentAttendance.nomeDoGrupo}")
+                            if (currentAttendance.maiorProblema.isNotBlank()) appendLine("⚠️ *Maior Problema:* ${currentAttendance.maiorProblema}")
+                            if (currentAttendance.cultosAFrequentar.isNotBlank()) appendLine("🙏 *Cultos:* ${currentAttendance.cultosAFrequentar}")
+                            if (currentAttendance.responsavelAcompanhamento.isNotBlank()) appendLine("🤝 *Responsável:* ${currentAttendance.responsavelAcompanhamento}")
+                            appendLine("📅 *Data:* ${currentAttendance.dataAtendimento.toAttendanceDisplayDate()}")
+                            if (currentAttendance.vistoDoPastor.isNotBlank()) appendLine("✍️ *Visto do Pastor:* ${currentAttendance.vistoDoPastor}")
+                        }
+                        val encodedText = text.encodeURLParameter()
+                        uriHandler.openUri("https://wa.me/?text=$encodedText")
+                    }) {
+                        Icon(Icons.Default.Share, contentDescription = "Compartilhar no WhatsApp")
+                    }
+
                     IconButton(onClick = { showDeleteConfirmation = true }) {
                         Icon(
                             Icons.Default.DeleteOutline,
@@ -372,6 +475,21 @@ fun AttendanceDetailsScreen(
                     Icon(Icons.Default.Edit, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Editar Ficha de Atendimento", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                OutlinedButton(
+                    onClick = { showShareApiDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Primary),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Compartilhar com Usuário (API)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
 
                 Spacer(Modifier.height(10.dp))
