@@ -28,6 +28,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.leandro.unibook.attendance.data.local.AttendanceEntity
+import com.leandro.unibook.home.data.remote.dto.IncomingShareDto
 import com.leandro.unibook.attendance.domain.model.AttendanceItem
 import com.leandro.unibook.attendance.domain.model.toAttendanceDisplayDate
 import com.leandro.unibook.attendance.presentation.ui.AttendancePhoto
@@ -56,6 +57,7 @@ fun HomeScreen(
     // Recarrega a lista ao abrir a tela Home
     LaunchedEffect(Unit) {
         viewModel.loadAttendances()
+        viewModel.loadIncomingShares()
     }
 
     HomeScreenContent(
@@ -65,6 +67,9 @@ fun HomeScreen(
         userNickname = viewModel.userNickname,
         userPhone = viewModel.userPhone,
         userMinistry = viewModel.userMinistry,
+        incomingShares = viewModel.incomingShares,
+        onAcceptShare = { id -> viewModel.acceptShare(id) { _, _ -> } },
+        onDeclineShare = { id -> viewModel.declineShare(id) { _, _ -> } },
         onSaveChurch = { name, photo -> viewModel.updateChurchProfile(name, photo) },
         onSaveUserProfile = { nickname, phone, ministry ->
             viewModel.updateUserProfile(nickname, phone, ministry)
@@ -75,7 +80,10 @@ fun HomeScreen(
             onViewAttendance(item, attendances)
         },
         onEditAttendance = onEditAttendance,
-        onRefresh = { viewModel.loadAttendances() }
+        onRefresh = { 
+            viewModel.loadAttendances()
+            viewModel.loadIncomingShares()
+        }
     )
 }
 
@@ -87,6 +95,9 @@ fun HomeScreenContent(
     userNickname: String = "",
     userPhone: String = "",
     userMinistry: String = "",
+    incomingShares: List<IncomingShareDto> = emptyList(),
+    onAcceptShare: (String) -> Unit = {},
+    onDeclineShare: (String) -> Unit = {},
     onSaveChurch: (name: String, photoBase64: String) -> Unit = { _, _ -> },
     onSaveUserProfile: (nickname: String, phone: String, ministry: String) -> Unit = { _, _, _ -> },
     onAttendanceClick: () -> Unit = {},
@@ -315,6 +326,104 @@ fun HomeScreenContent(
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
+
+                    if (incomingShares.isNotEmpty()) {
+                        var showIncomingDialog by remember { mutableStateOf(false) }
+
+                        Spacer(Modifier.height(4.dp))
+                        Card(
+                            onClick = { showIncomingDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
+                            elevation = CardDefaults.cardElevation(2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF57F17),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "📬 ${incomingShares.size} solicitação(ões) de contatos pendente(s)",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = Color(0xFFF57F17)
+                                    )
+                                    Text(
+                                        "Toque para gerenciar e aceitar",
+                                        fontSize = 11.sp,
+                                        color = TextMuted
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showIncomingDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showIncomingDialog = false },
+                                title = { Text("Solicitações de Contatos Recebidas") },
+                                text = {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 400.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        incomingShares.forEach { share ->
+                                            Card(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 4.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5))
+                                            ) {
+                                                Column(modifier = Modifier.padding(12.dp)) {
+                                                    Text("ID: ${share.id.take(8)}...", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                    Text("Remetente (Device): ${share.senderDeviceId.take(12)}...", fontSize = 11.sp, color = TextMuted)
+                                                    Text("Contatos: ${share.contactCount}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppColors.Primary)
+                                                    Text("Data: ${share.createdAt}", fontSize = 10.sp, color = TextMuted)
+
+                                                    Spacer(Modifier.height(8.dp))
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.End
+                                                    ) {
+                                                        TextButton(onClick = { onDeclineShare(share.id) }) {
+                                                            Text("Recusar", color = MaterialTheme.colorScheme.error)
+                                                        }
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Button(
+                                                            onClick = { 
+                                                                onAcceptShare(share.id)
+                                                                showIncomingDialog = false
+                                                            },
+                                                            colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)
+                                                        ) {
+                                                            Text("Aceitar")
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { showIncomingDialog = false }) {
+                                        Text("Fechar")
+                                    }
+                                }
+                            )
+                        }
+                    }
 
                     // Headline
                     Column(
@@ -857,24 +966,25 @@ private fun AttendanceCard(
                     color = TextMuted,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(
-                    enabled = whatsAppNumber.isNotEmpty(),
-                    onClick = { uriHandler.openUri("https://wa.me/$whatsAppNumber") },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF25D366)),
-                        contentAlignment = Alignment.Center
+                if (whatsAppNumber.isNotBlank()) {
+                    IconButton(
+                        onClick = { uriHandler.openUri("https://wa.me/$whatsAppNumber") },
+                        modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(
-                            Icons.Default.Call,
-                            contentDescription = "Abrir WhatsApp para ${item.nome}",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF25D366)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Call,
+                                contentDescription = "Abrir WhatsApp para ${item.nome}",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

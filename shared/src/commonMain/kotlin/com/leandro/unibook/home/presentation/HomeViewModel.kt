@@ -9,6 +9,7 @@ import com.leandro.unibook.attendance.domain.usecase.GetAttendancesUseCase
 import com.leandro.unibook.home.data.ChurchSettingsRepository
 import com.leandro.unibook.home.data.UserProfileRepository
 import com.leandro.unibook.home.data.remote.UserApiService
+import com.leandro.unibook.home.data.remote.dto.IncomingShareDto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,10 +38,14 @@ class HomeViewModel(
     var userMinistry by mutableStateOf(userProfileRepository?.getMinistry().orEmpty())
         private set
 
+    var incomingShares by mutableStateOf<List<IncomingShareDto>>(emptyList())
+        private set
+
     init {
         observeAttendances()
         loadAttendances()
         syncUserDataIfNeeded()
+        loadIncomingShares()
     }
 
     fun updateChurchProfile(name: String, photoBase64: String) {
@@ -76,6 +81,58 @@ class HomeViewModel(
         }
     }
 
+    fun loadIncomingShares() {
+        viewModelScope.launch {
+            try {
+                incomingShares = userApiService?.getIncomingShares() ?: emptyList()
+            } catch (e: Exception) {
+                println("Erro ao carregar solicitações recebidas: ${e.message}")
+            }
+        }
+    }
+
+    fun shareContacts(telefoneDestino: String, atendimentoIds: List<String>, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                userApiService?.shareContacts(telefoneDestino, atendimentoIds)
+                onResult(true, null)
+            } catch (e: Exception) {
+                val message = when {
+                    e.message?.contains("404") == true -> "Telefone destino não cadastrado no app."
+                    e.message?.contains("400") == true -> "Telefone inválido."
+                    e.message?.contains("409") == true -> "Conflito: número já em uso."
+                    else -> "Erro ao compartilhar contatos: ${e.message}"
+                }
+                onResult(false, message)
+            }
+        }
+    }
+
+    fun acceptShare(id: String, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                userApiService?.acceptShare(id)
+                loadIncomingShares()
+                loadAttendances(forceFetch = true)
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, "Erro ao aceitar solicitação: ${e.message}")
+            }
+        }
+    }
+
+    fun declineShare(id: String, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                userApiService?.declineShare(id)
+                loadIncomingShares()
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, "Erro ao recusar solicitação: ${e.message}")
+            }
+        }
+    }
+
     private fun observeAttendances() {
         viewModelScope.launch {
             getAttendances.observe()
@@ -86,7 +143,7 @@ class HomeViewModel(
         }
     }
 
-    fun loadAttendances(forceFetch: Boolean = false) {
+    fun loadAttendances(forceLift: Boolean = false, forceFetch: Boolean = false) {
         viewModelScope.launch {
             try {
                 getAttendances(forceFetch)
